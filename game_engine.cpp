@@ -1342,7 +1342,7 @@ void game_engine::option_find_fastest_route() {
 }
 
 void game_engine::option_generate_mst() {
-    cout << "21 Generate Minimum Radar Coverage (Kruskal MST)" << endl;
+    cout << "21 Generate Minimum Radar Coverage (Prim's MST)" << endl;
     mst_tool->compute_mst();
     mst_tool->display_mst();
     mst_tool->verify_connectivity();

@@ -6,4 +6,4 @@ Manage corridors, emergencies, missing flights and credibility
 across a 30-tick shift. Every wrong call costs the tower.
 
 Modules: Registration, Hash Table, Queues/Heaps, Undo Stack,
-BST/AVL, Graphs, BFS/DFS, Dijkstra, Kruskal MST, Game Engine.
+BST/AVL, Graphs, BFS/DFS, Dijkstra, Prim's MST, Game Engine.

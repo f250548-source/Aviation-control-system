@@ -1,7 +1,7 @@
 #include "radar_mst.h"
 using namespace std;
 
-// Grow dynamic MST edge array if needed
+// Grow the dynamic MST edge array when more corridors need to be stored
 void radar_mst::ensure_mst_capacity(int needed_count) {
     if (needed_count <= mst_capacity) {
         return;
@@ -24,167 +24,15 @@ void radar_mst::ensure_mst_capacity(int needed_count) {
     mst_capacity = new_capacity;
 }
 
-// Walk adjacency lists once; keep only from < to to avoid duplicates
-edge* radar_mst::collect_all_edges(int& edge_count) {
-    edge_count = 0;
-    if (graph_ref == 0) {
-        return 0;
-    }
-    int sector_count = graph_ref->get_sector_count();
-    // Upper bound: every neighbor entry (each undirected edge counted twice)
-    int capacity = 0;
-    int i = 0;
-    while (i < sector_count) {
-        neighbor_node* neighbor = graph_ref->get_neighbors(i);
-        while (neighbor != 0) {
-            capacity = capacity + 1;
-            neighbor = neighbor->next;
-        }
-        i = i + 1;
-    }
-    if (capacity == 0) {
-        return 0;
-    }
-
-    edge* edges = new edge[capacity];
-    i = 0;
-    while (i < sector_count) {
-        neighbor_node* neighbor = graph_ref->get_neighbors(i);
-        while (neighbor != 0) {
-            int j = neighbor->sector_index;
-            // Store each undirected edge once
-            if (i < j) {
-                edges[edge_count].from = i;
-                edges[edge_count].to = j;
-                edges[edge_count].weight = neighbor->weight;
-                edge_count = edge_count + 1;
-            }
-            neighbor = neighbor->next;
-        }
-        i = i + 1;
-    }
-    return edges;
-}
-
-// Merge two sorted halves of edge_array by weight
-void radar_mst::merge_edge_ranges(edge* edge_array, int left, int mid, int right) {
-    int left_size = mid - left + 1;
-    int right_size = right - mid;
-
-    edge* left_array = new edge[left_size];
-    edge* right_array = new edge[right_size];
-
-    int i = 0;
-    while (i < left_size) {
-        left_array[i] = edge_array[left + i];
-        i = i + 1;
-    }
-    int j = 0;
-    while (j < right_size) {
-        right_array[j] = edge_array[mid + 1 + j];
-        j = j + 1;
-    }
-
-    i = 0;
-    j = 0;
-    int k = left;
-    while (i < left_size && j < right_size) {
-        if (left_array[i].weight <= right_array[j].weight) {
-            edge_array[k] = left_array[i];
-            i = i + 1;
-        } else {
-            edge_array[k] = right_array[j];
-            j = j + 1;
-        }
-        k = k + 1;
-    }
-    while (i < left_size) {
-        edge_array[k] = left_array[i];
-        i = i + 1;
-        k = k + 1;
-    }
-    while (j < right_size) {
-        edge_array[k] = right_array[j];
-        j = j + 1;
-        k = k + 1;
-    }
-
-    delete[] left_array;
-    delete[] right_array;
-}
-
-// Recursive merge sort on edges by ascending weight
-void radar_mst::sort_edges(edge* edge_array, int left, int right) {
-    if (left >= right) {
-        return;
-    }
-    int mid = left + (right - left) / 2;
-    sort_edges(edge_array, left, mid);
-    sort_edges(edge_array, mid + 1, right);
-    merge_edge_ranges(edge_array, left, mid, right);
-}
-
-// Allocate parent/rank arrays and set each node as its own parent
-void radar_mst::uf_init(int n) {
-    uf_clear();
-    uf_size = n;
-    parent_array = new int[n];
-    rank_array = new int[n];
-    int i = 0;
-    while (i < n) {
-        parent_array[i] = i;
-        rank_array[i] = 0;
-        i = i + 1;
-    }
-}
-
-// Path-compressed find
-int radar_mst::uf_find(int x) {
-    if (parent_array[x] != x) {
-        parent_array[x] = uf_find(parent_array[x]);
-    }
-    return parent_array[x];
-}
-
-// Union by rank; false if already same set (would form a cycle)
-bool radar_mst::uf_union(int a, int b) {
-    int root_a = uf_find(a);
-    int root_b = uf_find(b);
-    if (root_a == root_b) {
-        return false;
-    }
-    if (rank_array[root_a] < rank_array[root_b]) {
-        parent_array[root_a] = root_b;
-    } else if (rank_array[root_a] > rank_array[root_b]) {
-        parent_array[root_b] = root_a;
-    } else {
-        parent_array[root_b] = root_a;
-        rank_array[root_a] = rank_array[root_a] + 1;
-    }
-    return true;
-}
-
-// Release union-find storage
-void radar_mst::uf_clear() {
-    if (parent_array != 0) {
-        delete[] parent_array;
-        parent_array = 0;
-    }
-    if (rank_array != 0) {
-        delete[] rank_array;
-        rank_array = 0;
-    }
-    uf_size = 0;
-}
-
-// Hand-written BFS over edge_list, skipping ignore_index; checks one component covers all used vertices
+// Hand-written BFS over edge_list, skipping ignore_index.
+// Checks that every sector used by the MST is still reachable after one edge is removed.
 bool radar_mst::is_connected_with_edges(edge* edge_list, int edge_count,
                                         int sector_count, int ignore_index) {
     if (sector_count <= 0) {
         return true;
     }
 
-    // Build temporary adjacency lists from the edge list
+    // Build temporary adjacency lists from the edge list (skip the ignored edge)
     neighbor_node** temp_adj = new neighbor_node*[sector_count];
     int i = 0;
     while (i < sector_count) {
@@ -236,7 +84,7 @@ bool radar_mst::is_connected_with_edges(edge* edge_list, int edge_count,
         i = i + 1;
     }
     if (start < 0) {
-        // No edges at all
+        // No edges at all — nothing to disconnect
         i = 0;
         while (i < sector_count) {
             neighbor_node* current = temp_adj[i];
@@ -259,6 +107,7 @@ bool radar_mst::is_connected_with_edges(edge* edge_list, int edge_count,
         i = i + 1;
     }
 
+    // Simple array queue for BFS
     int* bfs_queue = new int[sector_count];
     int front = 0;
     int rear = 0;
@@ -281,6 +130,7 @@ bool radar_mst::is_connected_with_edges(edge* edge_list, int edge_count,
         }
     }
 
+    // If any used sector was not visited, the tree split into pieces
     bool connected = true;
     i = 0;
     while (i < sector_count) {
@@ -309,30 +159,30 @@ bool radar_mst::is_connected_with_edges(edge* edge_list, int edge_count,
     return connected;
 }
 
+// Construct with a non-owning graph pointer; MST storage starts empty
 radar_mst::radar_mst(space_graph* graph) {
     graph_ref = graph;
     mst_edges = 0;
     mst_edge_count = 0;
     mst_total_cost = 0;
     mst_capacity = 0;
-    parent_array = 0;
-    rank_array = 0;
-    uf_size = 0;
 }
 
+// Destructor: free owned MST edge storage
 radar_mst::~radar_mst() {
     if (mst_edges != 0) {
         delete[] mst_edges;
         mst_edges = 0;
     }
-    uf_clear();
     graph_ref = 0;
     mst_edge_count = 0;
     mst_total_cost = 0;
     mst_capacity = 0;
 }
 
-// Kruskal MST: sort all corridors, accept edge if it joins two components
+// Minimum spanning tree using Prim's algorithm with a custom min-heap.
+// Grows a tree from Control_Tower by always adding the cheapest edge
+// that reaches a new sector. Reuses distance_min_heap from route_finder.
 void radar_mst::compute_mst() {
     if (graph_ref == 0) {
         cout << "[ATC Error] No airspace graph for MST." << endl;
@@ -345,7 +195,14 @@ void radar_mst::compute_mst() {
         return;
     }
 
-    // Reset previous MST result
+    // Prim must start from the Control Tower sector
+    int start = graph_ref->get_sector_index("Control_Tower");
+    if (start < 0) {
+        cout << "[ATC Error] Control Tower sector not found for MST." << endl;
+        return;
+    }
+
+    // Clear any previous MST result before rebuilding
     if (mst_edges != 0) {
         delete[] mst_edges;
         mst_edges = 0;
@@ -354,49 +211,97 @@ void radar_mst::compute_mst() {
     mst_total_cost = 0;
     mst_capacity = 0;
 
-    int all_edge_count = 0;
-    edge* all_edges = collect_all_edges(all_edge_count);
-    if (all_edges == 0 || all_edge_count == 0) {
-        cout << "[ATC Error] No corridors available for MST." << endl;
-        if (all_edges != 0) {
-            delete[] all_edges;
-        }
-        return;
-    }
-
-    // Sort corridors by weight (merge sort)
-    sort_edges(all_edges, 0, all_edge_count - 1);
-
-    uf_init(sector_count);
-    ensure_mst_capacity(sector_count);
+    // in_mst[i]  = true once sector i has been accepted into the tree
+    // key[i]     = cheapest known corridor weight that can reach sector i
+    // parent[i]  = sector that provides that cheapest corridor (-1 if none)
+    bool* in_mst = new bool[sector_count];
+    int* key = new int[sector_count];
+    int* parent = new int[sector_count];
 
     int i = 0;
-    while (i < all_edge_count) {
-        // Stop early once tree has V-1 edges
-        if (mst_edge_count >= sector_count - 1) {
-            break;
+    while (i < sector_count) {
+        in_mst[i] = false;
+        key[i] = LARGE_KEY;
+        parent[i] = -1;
+        i = i + 1;
+    }
+
+    // Start sector costs nothing to "reach"; push it onto the heap
+    key[start] = 0;
+    distance_min_heap heap(sector_count);
+    heap.insert(start, 0);
+
+    // Main Prim loop: always expand from the cheapest frontier sector
+    while (!heap.is_empty()) {
+        heap_entry best = heap.extract_min();
+        int u = best.sector_index;
+
+        // Lazy heap: skip stale entries for sectors already in the tree
+        if (in_mst[u]) {
+            continue;
         }
-        int u = all_edges[i].from;
-        int v = all_edges[i].to;
-        if (uf_union(u, v)) {
+        in_mst[u] = true;
+
+        // Look at every corridor leaving u; try to improve keys of outsiders
+        neighbor_node* neighbor = graph_ref->get_neighbors(u);
+        while (neighbor != 0) {
+            int v = neighbor->sector_index;
+            int weight = neighbor->weight;
+            // Prefer matrix accessor when list weight is missing (keeps both views in sync)
+            if (weight <= 0) {
+                weight = graph_ref->get_weight(u, v);
+            }
+
+            // Relax: cheaper edge into a sector still outside the MST
+            if (!in_mst[v] && weight > 0 && weight < key[v]) {
+                key[v] = weight;
+                parent[v] = u;
+                heap.insert(v, weight);
+            }
+            neighbor = neighbor->next;
+        }
+    }
+
+    // Turn parent/key into the shared MST edge array used by display/verify
+    ensure_mst_capacity(sector_count);
+    int reached_count = 0;
+    i = 0;
+    while (i < sector_count) {
+        if (in_mst[i]) {
+            reached_count = reached_count + 1;
+        }
+        // Every non-start sector that has a parent contributes one MST edge
+        if (parent[i] != -1) {
             ensure_mst_capacity(mst_edge_count + 1);
-            mst_edges[mst_edge_count] = all_edges[i];
-            mst_total_cost = mst_total_cost + all_edges[i].weight;
+            mst_edges[mst_edge_count].from = parent[i];
+            mst_edges[mst_edge_count].to = i;
+            mst_edges[mst_edge_count].weight = key[i];
+            mst_total_cost = mst_total_cost + key[i];
             mst_edge_count = mst_edge_count + 1;
         }
         i = i + 1;
     }
 
-    delete[] all_edges;
-    uf_clear();
+    // Partial tree is fine after a cyber attack; warn about unreachable sectors
+    int unreachable = sector_count - reached_count;
+    if (unreachable > 0) {
+        cout << "[ATC Error] MST incomplete: " << unreachable
+             << " sector(s) not reachable from Control Tower"
+             << " (corridor may be disabled)." << endl;
+    }
+
+    delete[] in_mst;
+    delete[] key;
+    delete[] parent;
 
     cout << "Radar MST computed with " << mst_edge_count
          << " corridors. Total cost = " << mst_total_cost << endl;
 }
 
-// Print each MST corridor with sector names and the total weight
+// Print Prim's result: each selected corridor and the total cost
 void radar_mst::display_mst() {
-    cout << "=== Radar Minimum Spanning Tree ===" << endl;
+    cout << "=== Radar Minimum Spanning Tree (Prim's) ===" << endl;
+    cout << "Minimum spanning tree using Prim's algorithm with a custom min-heap" << endl;
     if (mst_edge_count == 0 || mst_edges == 0) {
         cout << "No MST computed yet. Run compute_mst first." << endl;
         return;

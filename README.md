@@ -43,7 +43,7 @@ The player is the Chief Routing Officer (CRO) of the BlackBox airline during an 
 | 6 | Airspace Network | Graph (adjacency list and adjacency matrix) |
 | 7 | Radar Sweep | BFS, DFS |
 | 8 | Fastest Intercept Route | Dijkstra with a custom min-heap |
-| 9 | Minimum Radar Coverage | Kruskal MST, union-find, merge sort |
+| 9 | Minimum Radar Coverage | Minimum spanning tree using Prim's algorithm with a custom min-heap |
 | 10 | Game Loop and UI | Integration of all structures |
 | 11 | File Persistence | File handling, leaderboard |
 

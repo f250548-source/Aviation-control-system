@@ -1,0 +1,35 @@
+# Build outputs
+*.exe
+*.obj
+*.o
+*.out
+*.ilk
+*.pdb
+*.idb
+*.exp
+*.lib
+*.dll
+*.so
+*.dylib
+mayday404.exe
+mst_cost_check*.exe
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Secrets / local env
+.env
+.env.*
+credentials.json
+*.pem
+*.key

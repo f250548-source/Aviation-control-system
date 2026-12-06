@@ -1,73 +1,56 @@
 #ifndef RADAR_MST_H
 #define RADAR_MST_H
 
+#include "route_finder.h"
 #include "space_graph.h"
 #include <iostream>
 #include <string>
 using namespace std;
 
-// Undirected weighted corridor used by Kruskal
+// One undirected weighted corridor kept in the finished MST edge list
 struct edge {
     int from;
     int to;
     int weight;
 };
 
-// Module 9: Minimum Spanning Tree over the airspace graph (Kruskal)
+// Module 9: Minimum spanning tree using Prim's algorithm with a custom min-heap
 class radar_mst {
 private:
+    // Non-owning pointer to the shared airspace graph
     space_graph* graph_ref;
+
+    // Dynamic array of corridors chosen by Prim (owned by this class)
     edge* mst_edges;
     int mst_edge_count;
     int mst_total_cost;
     int mst_capacity;
 
-    // ---- Union-Find (Disjoint Set) internals ----
-    int* parent_array;
-    int* rank_array;
-    int uf_size;
+    // Sentinel "infinite" key used before a sector is reached
+    static const int LARGE_KEY = 1000000000;
 
-    // Ensure MST edge storage can hold needed_count edges
+    // Grow the owned MST edge array so it can hold needed_count edges
     void ensure_mst_capacity(int needed_count);
 
-    // Collect unique undirected edges from the adjacency list
-    edge* collect_all_edges(int& edge_count);
-
-    // Hand-written merge for merge sort
-    void merge_edge_ranges(edge* edge_array, int left, int mid, int right);
-
-    // Hand-written merge sort on edge weights (ascending)
-    void sort_edges(edge* edge_array, int left, int right);
-
-    // Initialize union-find for n sectors
-    void uf_init(int n);
-
-    // Find with path compression
-    int uf_find(int x);
-
-    // Union by rank; returns true if sets were merged
-    bool uf_union(int a, int b);
-
-    // Free union-find arrays
-    void uf_clear();
-
-    // BFS connectivity check on a temporary edge list (hand-written queue)
+    // Hand-written BFS over a temporary edge list, skipping ignore_index.
+    // Used by verify_connectivity to prove each MST edge is a bridge.
     bool is_connected_with_edges(edge* edge_list, int edge_count, int sector_count,
                                  int ignore_index);
 
 public:
+    // Store a non-owning reference to the airspace graph
     radar_mst(space_graph* graph);
 
-    // Free MST and union-find memory
+    // Free the owned MST edge array
     ~radar_mst();
 
-    // Run Kruskal: sort edges, then union-find accept non-cycle edges
+    // Minimum spanning tree using Prim's algorithm with a custom min-heap
     void compute_mst();
 
-    // Print chosen corridors and total cost
+    // Print algorithm name, each selected corridor, and the total cost
     void display_mst();
 
-    // Remove each MST edge one at a time; prove network disconnects
+    // Remove each MST edge in turn, BFS the rest, and show the network disconnects
     void verify_connectivity();
 
     // Accessors for game_engine / menu
